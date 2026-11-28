@@ -52,17 +52,24 @@ export const QrPaymentModal: React.FC<QrPaymentModalProps> = ({
     "PHAM GIA BAO";
 
   const getCleanQrUrl = (url?: string) => {
-    if (!url) return "";
+    if (!url) {
+      if (data) {
+        return `https://img.vietqr.io/image/ICB-${data.bankAccount.accountNumber}-compact2.png?amount=${data.amount}&addInfo=${encodeURIComponent(
+          data.transferContent
+        )}&accountName=${encodeURIComponent(accountHolderName)}`;
+      }
+      return "";
+    }
     return url.replace(/VIETTINBANK/gi, "ICB").replace(/VIETINBANK/gi, "ICB");
   };
 
   const [qrImageUrl, setQrImageUrl] = useState(() => getCleanQrUrl(data?.qrCodeUrl));
 
   React.useEffect(() => {
-    if (data?.qrCodeUrl) {
+    if (data) {
       setQrImageUrl(getCleanQrUrl(data.qrCodeUrl));
     }
-  }, [data?.qrCodeUrl]);
+  }, [data?.qrCodeUrl, data?.amount, data?.transferContent]);
 
   const handleQrError = () => {
     if (!data) return;
@@ -197,7 +204,7 @@ export const QrPaymentModal: React.FC<QrPaymentModalProps> = ({
                         Beneficiary Bank
                       </span>
                       <span className="text-xs font-semibold text-white">
-                        {data.bankAccount.bankName}
+                        {data.bankAccount.bankName?.replace(/VIETTINBANK/gi, "VietinBank") || "VietinBank"}
                       </span>
                     </div>
                   </div>

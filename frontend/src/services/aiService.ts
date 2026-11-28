@@ -45,6 +45,9 @@ export const aiService = {
     const response = await axiosInstance.post("/api/ai/analyze", {
       resumeId,
     });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("subscription-updated"));
+    }
     return response.data.data;
   },
 

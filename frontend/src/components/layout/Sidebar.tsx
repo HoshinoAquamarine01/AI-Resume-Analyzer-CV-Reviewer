@@ -30,7 +30,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
   const navigate = useNavigate();
 
   const [user, setUser] = useState<{ name?: string; email?: string; role?: string } | null>(null);
-  const [subscription, setSubscription] = useState<{ plan?: string; status?: string } | null>(null);
+  const [subscription, setSubscription] = useState<{
+    plan?: string;
+    status?: string;
+    scansUsed?: number;
+    maxScans?: number;
+  } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -62,9 +67,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
     };
 
     loadUserData();
+    window.addEventListener("subscription-updated", loadUserData);
+    window.addEventListener("focus", loadUserData);
 
     return () => {
       isMounted = false;
+      window.removeEventListener("subscription-updated", loadUserData);
+      window.removeEventListener("focus", loadUserData);
     };
   }, []);
 
@@ -298,21 +307,37 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
           <div className="p-3.5 rounded-2xl bg-gradient-to-b from-slate-900 to-[#0d1527] border border-slate-800 relative overflow-hidden group">
             <div className="absolute -right-4 -bottom-4 w-20 h-20 bg-blue-500/10 rounded-full blur-xl group-hover:bg-blue-500/20 transition-all" />
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-white flex items-center gap-1.5 capitalize">
                 <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400/20" />
-                Free Plan
+                {subscription?.plan ? `${subscription.plan} Plan` : "Free Plan"}
               </span>
-              <span className="text-[10px] text-slate-400 font-mono">2/5 Scans</span>
+              <span className="text-[10px] text-slate-400 font-mono">
+                {subscription?.plan === "premium"
+                  ? `${subscription?.scansUsed ?? 0} Scans`
+                  : `${subscription?.scansUsed ?? 0}/${subscription?.maxScans ?? 5} Scans`}
+              </span>
             </div>
             <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-3">
-              <div className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full w-[40%] rounded-full" />
+              <div
+                className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(
+                      ((subscription?.scansUsed ?? 0) / (subscription?.maxScans || 5)) * 100
+                    )
+                  )}%`,
+                }}
+              />
             </div>
-            <Link
-              to="/pricing"
-              className="block w-full py-1.5 text-center text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg shadow-md shadow-blue-600/20 transition-colors"
-            >
-              Upgrade to Pro
-            </Link>
+            {subscription?.plan !== "premium" && (
+              <Link
+                to="/pricing"
+                className="block w-full py-1.5 text-center text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg shadow-md shadow-blue-600/20 transition-colors"
+              >
+                {subscription?.plan === "pro" ? "Upgrade to Premium" : "Upgrade to Pro"}
+              </Link>
+            )}
           </div>
         </div>
 

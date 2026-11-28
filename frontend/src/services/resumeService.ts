@@ -122,6 +122,9 @@ export const resumeService = {
 
   analyzeResume: async (resumeId: string) => {
     const response = await axiosInstance.post(`/api/resume/${resumeId}/analyze`);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("subscription-updated"));
+    }
     return response.data;
   },
 
