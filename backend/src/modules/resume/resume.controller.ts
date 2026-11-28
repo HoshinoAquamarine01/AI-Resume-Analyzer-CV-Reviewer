@@ -19,6 +19,7 @@ import { diskStorage } from "multer";
 import { Response } from "express";
 import * as path from "path";
 import * as fs from "fs";
+import * as os from "os";
 import { ResumeService } from "./resume.service";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { UserDec } from "../../common/decorators/user.decorator";
@@ -27,6 +28,19 @@ import { ActivityLogInterceptor } from "../../common/interceptors/activity-log.i
 import { LogActivity } from "../../common/decorators/activity-log.decorator";
 
 import { CloudStorageService } from "../../common/services/cloud-storage.service";
+
+const getUploadDir = (folder: "resumes" | "avatars" = "resumes") => {
+  const baseDir = process.env.VERCEL ? os.tmpdir() : process.cwd();
+  const uploadDir = path.join(baseDir, "uploads", folder);
+  if (!fs.existsSync(uploadDir)) {
+    try {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    } catch {
+      return os.tmpdir();
+    }
+  }
+  return uploadDir;
+};
 
 @Controller("resume")
 @UseGuards(JwtAuthGuard)
@@ -42,11 +56,7 @@ export class ResumeController {
     FileInterceptor("file", {
       storage: diskStorage({
         destination: (req, file, cb) => {
-          const uploadDir = path.join(process.cwd(), "uploads", "resumes");
-          if (!fs.existsSync(uploadDir)) {
-            fs.mkdirSync(uploadDir, { recursive: true });
-          }
-          cb(null, uploadDir);
+          cb(null, getUploadDir("resumes"));
         },
         filename: (req, file, cb) => {
           const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
@@ -85,7 +95,10 @@ export class ResumeController {
     let extractedText = "";
 
     if (file) {
-      fileType = file.filename.endsWith(".pdf") ? "pdf" : "docx";
+      const isPdf =
+        (file.originalname || file.filename || "").toLowerCase().endsWith(".pdf") ||
+        file.mimetype === "application/pdf";
+      fileType = isPdf ? "pdf" : "docx";
       if (!finalTitle) {
         finalTitle = path.basename(file.originalname, path.extname(file.originalname));
       }
@@ -145,11 +158,7 @@ export class ResumeController {
     FileInterceptor("file", {
       storage: diskStorage({
         destination: (req, file, cb) => {
-          const uploadDir = path.join(process.cwd(), "uploads", "resumes");
-          if (!fs.existsSync(uploadDir)) {
-            fs.mkdirSync(uploadDir, { recursive: true });
-          }
-          cb(null, uploadDir);
+          cb(null, getUploadDir("resumes"));
         },
         filename: (req, file, cb) => {
           const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
@@ -173,8 +182,12 @@ export class ResumeController {
     let fileType = bodyFileType;
 
     if (file) {
-      fileUrl = `/uploads/resumes/${file.filename}`;
-      fileType = file.filename.endsWith(".pdf") ? "pdf" : "docx";
+      const uploaded = await this.cloudStorageService.uploadFile(file, "resumes");
+      fileUrl = uploaded.url;
+      const isPdf =
+        (file.originalname || file.filename || "").toLowerCase().endsWith(".pdf") ||
+        file.mimetype === "application/pdf";
+      fileType = isPdf ? "pdf" : "docx";
     }
 
     const updated = await this.resumeService.update(user._id, resumeId, title, fileUrl, fileType);
