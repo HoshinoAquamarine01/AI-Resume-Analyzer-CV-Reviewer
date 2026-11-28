@@ -167,7 +167,49 @@ export class UserService {
     if (!user) {
       throw new NotFoundException("User not found");
     }
-    return user.subscriptionId || null;
+
+    const userObjectId = Types.ObjectId.isValid(userId) ? new Types.ObjectId(userId) : userId;
+
+    let sub: any = user.subscriptionId;
+    if (!sub) {
+      sub = await this.subscriptionModel
+        .findOne({
+          userId: userObjectId,
+          status: "active",
+        })
+        .sort({ createdAt: -1 });
+
+      if (!sub) {
+        sub = await this.subscriptionModel
+          .findOne({
+            userId: userObjectId,
+          })
+          .sort({ createdAt: -1 });
+      }
+    }
+
+    const plan = sub?.plan || "free";
+    const status = sub?.status || "active";
+    const planName =
+      plan === "premium" ? "Premium Plan" : plan === "pro" ? "Pro Plan" : "Free Plan";
+    const maxScans = plan === "premium" ? 999999 : plan === "pro" ? 50 : 5;
+
+    const scansUsed = await this.analysisModel.countDocuments({
+      $or: [{ userId: userObjectId }, { userId: userId.toString() }],
+    });
+
+    const subObj = sub ? (typeof sub.toObject === "function" ? sub.toObject() : sub) : {};
+
+    return {
+      ...subObj,
+      plan,
+      planName,
+      status,
+      scansUsed,
+      maxScans,
+      usageCount: scansUsed,
+      maxResumes: maxScans,
+    };
   }
 
   async getReferrals(userId: string) {

@@ -39,25 +39,21 @@ const TONE_OPTIONS = [
     id: "professional",
     label: "Professional",
     desc: "Formal & corporate standard",
-    icon: "💼",
   },
   {
     id: "confident",
     label: "Confident",
     desc: "Highlights strengths & achievements",
-    icon: "⚡",
   },
   {
     id: "creative",
     label: "Creative",
     desc: "Engaging & distinctive approach",
-    icon: "🎨",
   },
   {
     id: "enthusiastic",
     label: "Enthusiastic",
     desc: "Passionate & aligned with values",
-    icon: "🔥",
   },
 ];
 
@@ -204,9 +200,8 @@ export const CoverLetterForm: React.FC<CoverLetterFormProps> = ({
                     : "bg-slate-800/40 border-slate-700/50 text-slate-400 hover:border-slate-600 hover:text-slate-200"
                 }`}
               >
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <span>{opt.icon}</span>
-                  <span>{opt.label}</span>
+                <div className="text-sm font-semibold">
+                  {opt.label}
                 </div>
                 <p className="text-[11px] opacity-75 mt-0.5 line-clamp-1">
                   {opt.desc}
