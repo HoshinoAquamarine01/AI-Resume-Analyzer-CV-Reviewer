@@ -130,6 +130,7 @@ export const ResumeDetailPage: React.FC = () => {
           createdAt={resume.createdAt}
           updatedAt={resume.updatedAt}
           isAnalyzing={isAnalyzing}
+          isAnalyzed={!!analysis}
           onAnalyze={handleAnalyze}
           onDownload={handleDownload}
           onDelete={handleDelete}
@@ -137,10 +138,13 @@ export const ResumeDetailPage: React.FC = () => {
 
     
         <ResumeScoreOverview
-          score={analysis?.score ?? 0}
+          score={analysis ? (analysis.score ?? 0) : null}
+          isAnalyzed={!!analysis}
           strengthsCount={analysis?.strengths?.length ?? 0}
           weaknessesCount={analysis?.weaknesses?.length ?? 0}
           recommendationsCount={analysis?.recommendations?.length ?? 0}
+          onAnalyze={handleAnalyze}
+          isAnalyzing={isAnalyzing}
         />
 
        
@@ -148,6 +152,8 @@ export const ResumeDetailPage: React.FC = () => {
           analysis={analysis}
           extractedText={resume.extractedText || resume.rawText}
           isAnalyzing={isAnalyzing}
+          isAnalyzed={!!analysis}
+          onAnalyze={handleAnalyze}
         />
       </div>
     </MainLayout>

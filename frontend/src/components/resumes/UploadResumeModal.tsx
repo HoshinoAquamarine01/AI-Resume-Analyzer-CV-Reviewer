@@ -1,6 +1,8 @@
 import React, { useState, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { Upload, X, FileText, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
+import aiService from "../../services/aiService";
 
 interface UploadResumeModalProps {
   isOpen: boolean;
@@ -15,10 +17,12 @@ export const UploadResumeModal: React.FC<UploadResumeModalProps> = ({
   onUploadSuccess,
   uploadService,
 }) => {
+  const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -68,6 +72,7 @@ export const UploadResumeModal: React.FC<UploadResumeModalProps> = ({
     try {
       setIsSubmitting(true);
       setErrorMsg(null);
+      setStatusText("Uploading resume...");
 
       const formData = new FormData();
       formData.append("title", title || selectedFile.name.replace(/\.[^/.]+$/, ""));
@@ -75,10 +80,27 @@ export const UploadResumeModal: React.FC<UploadResumeModalProps> = ({
       const fileType = selectedFile.name.endsWith(".pdf") ? "pdf" : "docx";
       formData.append("fileType", fileType);
 
-      await uploadService(formData);
-      toast.success("Resume uploaded successfully!");
-      onUploadSuccess();
-      onClose();
+      const res = await uploadService(formData);
+      const newResume = res?.data || res;
+      const newId = newResume?._id || newResume?.id;
+
+      if (newId) {
+        setStatusText("Running AI scan...");
+        try {
+          await aiService.analyzeResume(newId);
+          toast.success("Resume uploaded & analyzed successfully!");
+        } catch (aiErr: any) {
+          console.warn("AI analysis deferred:", aiErr);
+          toast.success("Resume uploaded! You can scan with AI anytime.");
+        }
+        onUploadSuccess();
+        onClose();
+        navigate(`/resumes/${newId}`);
+      } else {
+        toast.success("Resume uploaded successfully!");
+        onUploadSuccess();
+        onClose();
+      }
       
       setTitle("");
       setSelectedFile(null);
@@ -88,6 +110,7 @@ export const UploadResumeModal: React.FC<UploadResumeModalProps> = ({
       toast.error(msg);
     } finally {
       setIsSubmitting(false);
+      setStatusText(null);
     }
   };
 
@@ -213,7 +236,7 @@ export const UploadResumeModal: React.FC<UploadResumeModalProps> = ({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  <span>Uploading...</span>
+                  <span>{statusText || "Uploading..."}</span>
                 </>
               ) : (
                 <>
