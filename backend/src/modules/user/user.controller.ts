@@ -15,6 +15,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { diskStorage } from "multer";
 import * as path from "path";
 import * as fs from "fs";
+import * as os from "os";
 import { UserService } from "./user.service";
 import { AuthService } from "../auth/auth.service";
 import { UpdateProfileDto, UpdateSettingsDto } from "./dto/user.dto";
@@ -24,6 +25,19 @@ import { UserDec } from "../../common/decorators/user.decorator";
 import { formatResponse } from "../../utils/formatResponse";
 
 import { CloudStorageService } from "../../common/services/cloud-storage.service";
+
+const getUploadDir = (folder: "resumes" | "avatars" = "avatars") => {
+  const baseDir = process.env.VERCEL ? os.tmpdir() : process.cwd();
+  const uploadDir = path.join(baseDir, "uploads", folder);
+  if (!fs.existsSync(uploadDir)) {
+    try {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    } catch {
+      return os.tmpdir();
+    }
+  }
+  return uploadDir;
+};
 
 @Controller("user")
 @UseGuards(JwtAuthGuard)
@@ -51,11 +65,7 @@ export class UserController {
     FileInterceptor("avatar", {
       storage: diskStorage({
         destination: (req, file, cb) => {
-          const uploadDir = path.join(process.cwd(), "uploads", "avatars");
-          if (!fs.existsSync(uploadDir)) {
-            fs.mkdirSync(uploadDir, { recursive: true });
-          }
-          cb(null, uploadDir);
+          cb(null, getUploadDir("avatars"));
         },
         filename: (req, file, cb) => {
           const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
