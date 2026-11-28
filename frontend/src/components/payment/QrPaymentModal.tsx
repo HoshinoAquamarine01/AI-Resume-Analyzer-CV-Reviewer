@@ -47,6 +47,31 @@ export const QrPaymentModal: React.FC<QrPaymentModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
 
+  const accountHolderName =
+    data?.bankAccount?.accountName?.replace(/PHAMGIABO/gi, "PHAM GIA BAO") ||
+    "PHAM GIA BAO";
+
+  const getCleanQrUrl = (url?: string) => {
+    if (!url) return "";
+    return url.replace(/VIETTINBANK/gi, "ICB").replace(/VIETINBANK/gi, "ICB");
+  };
+
+  const [qrImageUrl, setQrImageUrl] = useState(() => getCleanQrUrl(data?.qrCodeUrl));
+
+  React.useEffect(() => {
+    if (data?.qrCodeUrl) {
+      setQrImageUrl(getCleanQrUrl(data.qrCodeUrl));
+    }
+  }, [data?.qrCodeUrl]);
+
+  const handleQrError = () => {
+    if (!data) return;
+    const fallback = `https://img.vietqr.io/image/ICB-${data.bankAccount.accountNumber}-compact2.png?amount=${data.amount}&addInfo=${encodeURIComponent(
+      data.transferContent
+    )}&accountName=${encodeURIComponent(accountHolderName)}`;
+    setQrImageUrl(fallback);
+  };
+
   if (!isOpen || !data) return null;
 
   const formatVND = (val: number) => {
@@ -146,8 +171,9 @@ export const QrPaymentModal: React.FC<QrPaymentModalProps> = ({
                 <div className="flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
                   <div className="relative p-2.5 bg-white rounded-2xl shadow-xl overflow-hidden group">
                     <img
-                      src={data.qrCodeUrl}
+                      src={qrImageUrl}
                       alt="Bank Payment QR Code"
+                      onError={handleQrError}
                       className="w-48 h-48 sm:w-52 sm:h-52 object-contain"
                     />
                   </div>
@@ -211,7 +237,7 @@ export const QrPaymentModal: React.FC<QrPaymentModalProps> = ({
                         Account Holder
                       </span>
                       <span className="text-xs font-semibold text-white">
-                        {data.bankAccount.accountName}
+                        {accountHolderName}
                       </span>
                     </div>
                   </div>

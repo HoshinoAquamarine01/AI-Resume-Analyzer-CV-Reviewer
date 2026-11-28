@@ -41,16 +41,57 @@ export class PaymentService {
   }
 
   private getBankAccount() {
+    const rawBankId = (this.configService.get<string>("BANK_ID") || "ICB").trim();
+    let bankId = rawBankId;
+    const cleanId = rawBankId.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+    const bankMap: Record<string, string> = {
+      VIETTINBANK: "ICB",
+      VIETINBANK: "ICB",
+      CTG: "ICB",
+      VIETCOMBANK: "VCB",
+      VCB: "VCB",
+      TECHCOMBANK: "TCB",
+      TCB: "TCB",
+      MB: "MB",
+      MBBANK: "MB",
+      BIDV: "BIDV",
+      ACB: "ACB",
+      VPBANK: "VPB",
+      VPB: "VPB",
+      TPBANK: "TPB",
+      TPB: "TPB",
+    };
+
+    if (bankMap[cleanId]) {
+      bankId = bankMap[cleanId];
+    }
+
+    let bankName = this.configService.get<string>("BANK_NAME");
+    if (
+      !bankName ||
+      bankName.toUpperCase().includes("VIETTIN") ||
+      bankName.toUpperCase().includes("VIETIN") ||
+      bankId === "ICB"
+    ) {
+      bankName = "VietinBank (Ngân hàng TMCP Công Thương Việt Nam)";
+    }
+
+    const accountNumber = (
+      this.configService.get<string>("BANK_ACCOUNT_NUMBER") || "102878269413"
+    ).trim();
+
+    let accountName = (this.configService.get<string>("BANK_ACCOUNT_NAME") || "PHAM GIA BAO").trim();
+    const cleanName = accountName.toUpperCase().replace(/\s+/g, "");
+    if (cleanName === "PHAMGIABO" || cleanName === "PHAMGIABAO" || !accountName) {
+      accountName = "PHAM GIA BAO";
+    }
+
     return {
-      bankId: this.configService.get<string>("BANK_ID") || "MB",
-      bankName:
-        this.configService.get<string>("BANK_NAME") ||
-        "MBBank (Ngân hàng TMCP Quân Đội)",
-      accountNumber:
-        this.configService.get<string>("BANK_ACCOUNT_NUMBER") || "0388889999",
-      accountName:
-        this.configService.get<string>("BANK_ACCOUNT_NAME") ||
-        "CONG TY AI RESUME",
+      bankId,
+      bankName,
+      accountNumber,
+      accountName,
     };
   }
 
