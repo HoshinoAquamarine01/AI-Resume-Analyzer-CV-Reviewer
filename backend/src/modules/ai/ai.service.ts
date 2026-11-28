@@ -2,6 +2,10 @@ import { Injectable, NotFoundException, BadRequestException, Logger, Inject, for
 import { ConfigService } from "@nestjs/config";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
+import * as path from "path";
+import * as fs from "fs";
+import * as os from "os";
+import axios from "axios";
 import { GoogleGenAI } from "@google/genai";
 import { Resume, ResumeDocument } from "../../models/Resume";
 import { ResumeAnalysis, ResumeAnalysisDocument } from "../../models/ResumeAnalysis";
@@ -64,9 +68,74 @@ export class AiService {
     return this.configService.get<string>("GEMINI_MODEL") || process.env.GEMINI_MODEL || this.defaultModel;
   }
 
+  async tryHealResumeText(resume: ResumeDocument): Promise<string> {
+    if (!resume.fileUrl) return "";
+
+    try {
+      let buffer: Buffer | null = null;
+      if (resume.fileUrl.startsWith("http://") || resume.fileUrl.startsWith("https://")) {
+        const resp = await axios.get(resume.fileUrl, { responseType: "arraybuffer" });
+        buffer = Buffer.from(resp.data);
+      } else {
+        const cleanPath = resume.fileUrl.startsWith("/") ? resume.fileUrl.substring(1) : resume.fileUrl;
+        const candidates = [
+          path.join(process.cwd(), cleanPath),
+          path.join(os.tmpdir(), cleanPath),
+          path.join(os.tmpdir(), "uploads", "resumes", path.basename(cleanPath)),
+        ];
+        for (const c of candidates) {
+          if (fs.existsSync(c)) {
+            buffer = fs.readFileSync(c);
+            break;
+          }
+        }
+      }
+
+      if (buffer && buffer.length > 0) {
+        const client = this.getClient();
+        const base64Data = buffer.toString("base64");
+        const model = this.getModelName();
+        const mimeType = resume.fileType === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf";
+        const res = await client.models.generateContent({
+          model,
+          contents: [
+            {
+              inlineData: {
+                mimeType,
+                data: base64Data,
+              },
+            },
+            "Extract all readable text from this resume document accurately, maintaining section structure, bullet points, skills, experiences, and titles. Return ONLY the extracted plain text.",
+          ],
+        });
+        const extracted = res?.text?.trim() || "";
+        if (extracted.length >= 30) {
+          await this.resumeModel.findByIdAndUpdate(resume._id, { extractedText: extracted });
+          resume.extractedText = extracted;
+          this.logger.log(`Auto-healed extractedText for resume ${resume._id} (${extracted.length} chars)`);
+          return extracted;
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`tryHealResumeText failed for resume ${resume._id}: ${err?.message || err}`);
+    }
+    return "";
+  }
+
   private getResumeText(resume: ResumeDocument): string {
-    if (resume.extractedText && resume.extractedText.trim().length > 10) {
+    if (resume.extractedText && resume.extractedText.trim().length > 20) {
       return resume.extractedText.trim();
+    }
+
+    const hasStructured =
+      (resume.skills && resume.skills.length > 0) ||
+      (resume.experience && resume.experience.length > 0) ||
+      (resume.projects && resume.projects.length > 0);
+
+    if (!hasStructured) {
+      throw new BadRequestException(
+        "Resume content is empty. The uploaded file text could not be extracted. Please re-upload your CV file."
+      );
     }
 
     const parts: string[] = [];
@@ -78,11 +147,7 @@ export class AiService {
     if (resume.certifications && resume.certifications.length) parts.push(`Certifications: ${resume.certifications.join(", ")}`);
     if (resume.languages && resume.languages.length) parts.push(`Languages: ${resume.languages.join(", ")}`);
 
-    const combined = parts.join("\n");
-    if (!combined || combined.trim().length < 5) {
-      throw new BadRequestException("Resume text is empty or too short for analysis. Please upload or provide resume text first.");
-    }
-    return combined;
+    return parts.join("\n");
   }
 
   private cleanAndParseJson<T>(rawText: string): T {
@@ -142,6 +207,15 @@ export class AiService {
     const resume = await this.resumeModel.findById(resumeId);
     if (!resume) {
       throw new NotFoundException("Resume not found");
+    }
+
+    if (!resume.extractedText || resume.extractedText.trim().length < 30) {
+      if (resume.fileUrl) {
+        const healed = await this.tryHealResumeText(resume);
+        if (healed) {
+          resume.extractedText = healed;
+        }
+      }
     }
 
     const resumeText = this.getResumeText(resume);
@@ -212,6 +286,15 @@ export class AiService {
       throw new NotFoundException("Resume not found");
     }
 
+    if (!resume.extractedText || resume.extractedText.trim().length < 30) {
+      if (resume.fileUrl) {
+        const healed = await this.tryHealResumeText(resume);
+        if (healed) {
+          resume.extractedText = healed;
+        }
+      }
+    }
+
     const resumeText = this.getResumeText(resume);
 
     const prompt = getAtsOptimizationPrompt(resumeText, jobDescription);
@@ -253,6 +336,15 @@ export class AiService {
       throw new NotFoundException("Resume not found");
     }
 
+    if (!resume.extractedText || resume.extractedText.trim().length < 30) {
+      if (resume.fileUrl) {
+        const healed = await this.tryHealResumeText(resume);
+        if (healed) {
+          resume.extractedText = healed;
+        }
+      }
+    }
+
     const resumeText = this.getResumeText(resume);
 
     const prompt = getCoverLetterPrompt(resumeText, jobTitle, companyName, jobDescription);
@@ -273,6 +365,15 @@ export class AiService {
     const resume = await this.resumeModel.findById(resumeId);
     if (!resume) {
       throw new NotFoundException("Resume not found");
+    }
+
+    if (!resume.extractedText || resume.extractedText.trim().length < 30) {
+      if (resume.fileUrl) {
+        const healed = await this.tryHealResumeText(resume);
+        if (healed) {
+          resume.extractedText = healed;
+        }
+      }
     }
 
     const resumeText = this.getResumeText(resume);
