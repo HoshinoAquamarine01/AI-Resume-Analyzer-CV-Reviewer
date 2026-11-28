@@ -103,7 +103,14 @@ export class ResumeController {
         finalTitle = path.basename(file.originalname, path.extname(file.originalname));
       }
       if (file.path && fs.existsSync(file.path)) {
-        extractedText = await this.resumeService.extractTextFromFile(file.path, fileType);
+        try {
+          const fileBuf = fs.readFileSync(file.path);
+          extractedText = await this.resumeService.extractTextFromBuffer(fileBuf, fileType);
+        } catch {
+          extractedText = await this.resumeService.extractTextFromFile(file.path, fileType);
+        }
+      } else if (file.buffer) {
+        extractedText = await this.resumeService.extractTextFromBuffer(file.buffer, fileType);
       }
       const uploaded = await this.cloudStorageService.uploadFile(file, "resumes");
       fileUrl = uploaded.url;

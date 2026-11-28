@@ -3,8 +3,10 @@ import { InjectModel } from "@nestjs/mongoose";
 import { Model, Types } from "mongoose";
 import * as path from "path";
 import * as fs from "fs";
+import * as os from "os";
 import * as mammoth from "mammoth";
 import axios from "axios";
+import { GoogleGenAI } from "@google/genai";
 
 import { Resume, ResumeDocument } from "../../models/Resume";
 import { ResumeAnalysis, ResumeAnalysisDocument } from "../../models/ResumeAnalysis";
@@ -19,7 +21,89 @@ export class ResumeService {
     private readonly activityLogService: ActivityLogService
   ) {}
 
- 
+  async extractTextWithGemini(buffer: Buffer, mimeType = "application/pdf"): Promise<string> {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === "your_gemini_api_key_here") {
+      return "";
+    }
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const base64Data = buffer.toString("base64");
+      const models = ["gemini-3.5-flash", "gemini-3.7-flash", "gemini-flash-latest"];
+      for (const model of models) {
+        try {
+          const res = await ai.models.generateContent({
+            model,
+            contents: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: base64Data,
+                },
+              },
+              "Extract all readable text from this resume document accurately, maintaining section structure, bullet points, skills, experiences, and titles. Return ONLY the plain text.",
+            ],
+          });
+          if (res && res.text && res.text.trim().length >= 30) {
+            return res.text.trim();
+          }
+        } catch (mErr: any) {
+          console.warn(`[ResumeService] Gemini model ${model} extraction failed:`, mErr?.message || mErr);
+        }
+      }
+    } catch (err: any) {
+      console.error("[ResumeService] extractTextWithGemini error:", err?.message || err);
+    }
+    return "";
+  }
+
+  async extractTextFromBuffer(buffer: Buffer, fileType: "pdf" | "docx" = "pdf"): Promise<string> {
+    if (!buffer || buffer.length === 0) return "";
+
+    if (fileType === "docx") {
+      try {
+        const result = await mammoth.extractRawText({ buffer });
+        const extracted = (result?.value || "").replace(/\r\n/g, "\n").replace(/\n\s*\n/g, "\n\n").trim();
+        if (extracted.length >= 30) return extracted;
+      } catch (err) {
+        console.warn("[ResumeService] mammoth docx extraction failed:", err);
+      }
+    }
+
+    let extracted = "";
+    try {
+      const pdfModule = require("pdf-parse");
+      if (typeof pdfModule === "function") {
+        const pdfData = await pdfModule(buffer);
+        extracted = pdfData?.text || "";
+      } else if (pdfModule?.PDFParse) {
+        const parser = new pdfModule.PDFParse({ data: buffer });
+        const parsed = await parser.getText();
+        extracted = typeof parsed === "string" ? parsed : (parsed?.text || "");
+        if (typeof parser.destroy === "function") {
+          try {
+            await parser.destroy();
+          } catch (_) {}
+        }
+      }
+    } catch (err: any) {
+      console.warn("[ResumeService] pdf-parse failed, falling back to Gemini Multimodal:", err?.message || err);
+    }
+
+    extracted = extracted.replace(/--\s*\d+\s*of\s*\d+\s*--/gi, "");
+    extracted = extracted.replace(/\r\n/g, "\n").replace(/\n\s*\n/g, "\n\n").trim();
+
+    if (extracted.length < 30) {
+      const mime = fileType === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf";
+      const geminiText = await this.extractTextWithGemini(buffer, mime);
+      if (geminiText && geminiText.length >= 30) {
+        extracted = geminiText;
+      }
+    }
+
+    return extracted;
+  }
+
   async extractTextFromFile(fileUrlOrPath: string, fileType?: "pdf" | "docx"): Promise<string> {
     if (!fileUrlOrPath) return "";
 
@@ -28,18 +112,26 @@ export class ResumeService {
 
     try {
       if (fileUrlOrPath.startsWith("http://") || fileUrlOrPath.startsWith("https://")) {
-     
         const response = await axios.get(fileUrlOrPath, { responseType: "arraybuffer" });
         dataBuffer = Buffer.from(response.data);
         if (fileUrlOrPath.toLowerCase().includes(".docx")) {
           type = "docx";
         }
       } else {
-      
         let filePath = fileUrlOrPath;
         if (!path.isAbsolute(filePath)) {
           const cleanPath = fileUrlOrPath.startsWith("/") ? fileUrlOrPath.substring(1) : fileUrlOrPath;
-          filePath = path.join(process.cwd(), cleanPath);
+          const candidates = [
+            path.join(process.cwd(), cleanPath),
+            path.join(os.tmpdir(), cleanPath),
+            path.join(os.tmpdir(), "uploads", "resumes", path.basename(cleanPath)),
+          ];
+          for (const cand of candidates) {
+            if (fs.existsSync(cand)) {
+              filePath = cand;
+              break;
+            }
+          }
         }
 
         if (fs.existsSync(filePath)) {
@@ -56,32 +148,7 @@ export class ResumeService {
         return "";
       }
 
-      if (type === "pdf") {
-        let extracted = "";
-        const pdfModule = require("pdf-parse");
-
-        if (typeof pdfModule === "function") {
-          const pdfData = await pdfModule(dataBuffer);
-          extracted = pdfData?.text || "";
-        } else if (pdfModule?.PDFParse) {
-          const parser = new pdfModule.PDFParse({ data: dataBuffer });
-          const parsed = await parser.getText();
-          extracted = typeof parsed === "string" ? parsed : (parsed?.text || "");
-          if (typeof parser.destroy === "function") {
-            try {
-              await parser.destroy();
-            } catch (_) {}
-          }
-        }
-
-       
-        extracted = extracted.replace(/--\s*\d+\s*of\s*\d+\s*--/gi, "");
-        return extracted.replace(/\r\n/g, "\n").replace(/\n\s*\n/g, "\n\n").trim();
-      } else if (type === "docx" || type === "doc") {
-        const result = await mammoth.extractRawText({ buffer: dataBuffer });
-        const extracted = result?.value || "";
-        return extracted.replace(/\r\n/g, "\n").replace(/\n\s*\n/g, "\n\n").trim();
-      }
+      return await this.extractTextFromBuffer(dataBuffer, type);
     } catch (error) {
       console.error(`[ResumeService] Error extracting text from ${fileUrlOrPath}:`, error);
     }
