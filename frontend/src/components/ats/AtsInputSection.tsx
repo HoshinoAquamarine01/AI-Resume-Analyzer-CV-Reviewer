@@ -6,6 +6,7 @@ export interface ResumeOption {
   title: string;
   fileType?: string;
   createdAt?: string;
+  extractedText?: string;
 }
 
 interface AtsInputSectionProps {
@@ -31,10 +32,19 @@ export const AtsInputSection: React.FC<AtsInputSectionProps> = ({
 }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const selectedResume = resumes.find((r) => r._id === selectedResumeId);
+  const isSelectedResumeReady = Boolean(
+    selectedResume?.extractedText && selectedResume.extractedText.trim().length >= 30
+  );
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedResumeId) {
       setErrorMsg("Please select a resume to analyze.");
+      return;
+    }
+    if (selectedResume && !isSelectedResumeReady) {
+      setErrorMsg("This resume has no extracted text. Please re-upload it on the Resumes page.");
       return;
     }
     if (!jobDescription.trim() || jobDescription.trim().length < 30) {
@@ -91,23 +101,38 @@ Requirements:
             </div>
           </div>
         ) : (
-          <select
-            value={selectedResumeId}
-            onChange={(e) => {
-              onSelectResume(e.target.value);
-              setErrorMsg(null);
-            }}
-            className="w-full bg-slate-800/90 border border-slate-700/80 rounded-xl px-4 py-3 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all cursor-pointer"
-          >
-            <option value="" disabled>
-              -- Select a resume --
-            </option>
-            {resumes.map((res) => (
-              <option key={res._id} value={res._id}>
-                {res.title} {res.fileType ? `(${res.fileType.toUpperCase()})` : ""}
+          <div className="space-y-2">
+            <select
+              value={selectedResumeId}
+              onChange={(e) => {
+                onSelectResume(e.target.value);
+                setErrorMsg(null);
+              }}
+              className="w-full bg-slate-800/90 border border-slate-700/80 rounded-xl px-4 py-3 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all cursor-pointer"
+            >
+              <option value="" disabled>
+                -- Select a resume --
               </option>
-            ))}
-          </select>
+              {resumes.map((res) => {
+                const hasText = !!res.extractedText && res.extractedText.trim().length >= 30;
+                return (
+                  <option key={res._id} value={res._id}>
+                    {hasText ? "✅ " : "⚠️ "}{res.title} {res.fileType ? `(${res.fileType.toUpperCase()})` : ""} {!hasText ? "(Re-upload required)" : ""}
+                  </option>
+                );
+              })}
+            </select>
+
+            {selectedResume && !isSelectedResumeReady && (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300 text-xs flex items-center gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+                <span>
+                  This resume was uploaded before the text extractor update. Please{" "}
+                  <a href="/resumes" className="underline font-bold text-amber-200 hover:text-white">re-upload this CV</a> on the Resumes page to enable ATS matching.
+                </span>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
