@@ -8,6 +8,7 @@ interface ResumeDetailHeaderProps {
   createdAt?: string;
   updatedAt?: string;
   isAnalyzing: boolean;
+  isAnalyzed?: boolean;
   onAnalyze: () => void;
   onDownload: () => void;
   onDelete: () => void;
@@ -19,6 +20,7 @@ export const ResumeDetailHeader: React.FC<ResumeDetailHeaderProps> = ({
   createdAt,
   updatedAt,
   isAnalyzing,
+  isAnalyzed = true,
   onAnalyze,
   onDownload,
   onDelete,
@@ -88,7 +90,7 @@ export const ResumeDetailHeader: React.FC<ResumeDetailHeaderProps> = ({
             className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${isAnalyzing ? "animate-spin text-amber-300" : "text-blue-200"}`} />
-            <span>{isAnalyzing ? "Analyzing..." : "Re-Scan AI"}</span>
+            <span>{isAnalyzing ? "Analyzing..." : isAnalyzed ? "Re-Scan AI" : "Scan with AI"}</span>
           </button>
 
           <button

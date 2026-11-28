@@ -1,20 +1,34 @@
 import React from "react";
-import { ShieldCheck, Zap, AlertTriangle, CheckCircle2, AlertCircle, Lightbulb } from "lucide-react";
+import { ShieldCheck, Zap, AlertTriangle, CheckCircle2, AlertCircle, Lightbulb, Sparkles, RefreshCw } from "lucide-react";
 
 interface ResumeScoreOverviewProps {
-  score?: number;
+  score?: number | null;
   strengthsCount?: number;
   weaknessesCount?: number;
   recommendationsCount?: number;
+  isAnalyzed?: boolean;
+  onAnalyze?: () => void;
+  isAnalyzing?: boolean;
 }
 
 export const ResumeScoreOverview: React.FC<ResumeScoreOverviewProps> = ({
-  score = 0,
+  score = null,
   strengthsCount = 0,
   weaknessesCount = 0,
   recommendationsCount = 0,
+  isAnalyzed = true,
+  onAnalyze,
+  isAnalyzing = false,
 }) => {
-  const getBadgeDetails = (s: number) => {
+  const getBadgeDetails = (s: number | null, analyzed: boolean) => {
+    if (!analyzed || s === null) {
+      return {
+        label: "Not Analyzed Yet",
+        color: "text-blue-400 bg-blue-500/10 border-blue-500/30",
+        icon: Sparkles,
+        description: "This resume hasn't been scanned by AI yet. Click 'Scan with AI' to analyze ATS compatibility, strengths, and recommendations.",
+      };
+    }
     if (s >= 80) {
       return {
         label: "Excellent Quality",
@@ -39,8 +53,9 @@ export const ResumeScoreOverview: React.FC<ResumeScoreOverviewProps> = ({
     };
   };
 
-  const badge = getBadgeDetails(score);
+  const badge = getBadgeDetails(score, isAnalyzed);
   const BadgeIcon = badge.icon;
+  const displayScore = isAnalyzed && score !== null ? score : null;
 
   return (
     <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
@@ -67,18 +82,26 @@ export const ResumeScoreOverview: React.FC<ResumeScoreOverviewProps> = ({
               stroke="currentColor"
               strokeWidth="10"
               strokeDasharray={364.42}
-              strokeDashoffset={364.42 - (364.42 * score) / 100}
+              strokeDashoffset={displayScore !== null ? 364.42 - (364.42 * displayScore) / 100 : 364.42}
               strokeLinecap="round"
               className={`transition-all duration-1000 ease-out ${
-                score >= 80 ? "text-emerald-500" : score >= 60 ? "text-amber-500" : "text-rose-500"
+                displayScore === null
+                  ? "text-slate-700"
+                  : displayScore >= 80
+                  ? "text-emerald-500"
+                  : displayScore >= 60
+                  ? "text-amber-500"
+                  : "text-rose-500"
               }`}
               fill="transparent"
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="text-4xl font-black text-white tracking-tight">{score}%</span>
+            <span className="text-3xl font-black text-white tracking-tight">
+              {displayScore !== null ? `${displayScore}%` : "--"}
+            </span>
             <span className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">
-              AI Score
+              {displayScore !== null ? "AI Score" : "Not Scanned"}
             </span>
           </div>
         </div>
@@ -100,7 +123,9 @@ export const ResumeScoreOverview: React.FC<ResumeScoreOverviewProps> = ({
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Strengths</span>
               </div>
-              <span className="text-xl font-extrabold text-emerald-400">{strengthsCount}</span>
+              <span className="text-xl font-extrabold text-emerald-400">
+                {isAnalyzed ? strengthsCount : "--"}
+              </span>
             </div>
 
             <div className="bg-slate-800/40 border border-slate-800 rounded-xl p-3 text-center md:text-left">
@@ -108,7 +133,9 @@ export const ResumeScoreOverview: React.FC<ResumeScoreOverviewProps> = ({
                 <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
                 <span>Issues</span>
               </div>
-              <span className="text-xl font-extrabold text-amber-400">{weaknessesCount}</span>
+              <span className="text-xl font-extrabold text-amber-400">
+                {isAnalyzed ? weaknessesCount : "--"}
+              </span>
             </div>
 
             <div className="bg-slate-800/40 border border-slate-800 rounded-xl p-3 text-center md:text-left">
@@ -116,9 +143,24 @@ export const ResumeScoreOverview: React.FC<ResumeScoreOverviewProps> = ({
                 <Lightbulb className="w-3.5 h-3.5 text-blue-400" />
                 <span>Suggestions</span>
               </div>
-              <span className="text-xl font-extrabold text-blue-400">{recommendationsCount}</span>
+              <span className="text-xl font-extrabold text-blue-400">
+                {isAnalyzed ? recommendationsCount : "--"}
+              </span>
             </div>
           </div>
+
+          {!isAnalyzed && onAnalyze && (
+            <div className="pt-2">
+              <button
+                onClick={onAnalyze}
+                disabled={isAnalyzing}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-xs shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 mx-auto md:mx-0 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isAnalyzing ? "animate-spin" : ""}`} />
+                <span>{isAnalyzing ? "Analyzing..." : "Scan with AI Now"}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
