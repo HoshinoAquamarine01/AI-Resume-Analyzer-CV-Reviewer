@@ -627,7 +627,7 @@ export class ResumeService {
     }).sort({ analyzedAt: -1 });
 
     if (!analysis) {
-      throw new NotFoundException("Analysis not found");
+      return null;
     }
     return analysis;
   }
